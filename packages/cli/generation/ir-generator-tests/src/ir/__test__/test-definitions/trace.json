@@ -76371,7 +76371,7 @@
             },
             "displayName": null,
             "basePath": {
-                "head": "/problems-v2",
+                "head": "/problems-v2/v3",
                 "parts": []
             },
             "headers": [],
@@ -76400,7 +76400,7 @@
                         "parts": []
                     },
                     "fullPath": {
-                        "head": "/problems-v2/lightweight-problem-info",
+                        "head": "/problems-v2/v3/lightweight-problem-info",
                         "parts": []
                     },
                     "pathParameters": [],
@@ -76456,7 +76456,7 @@
                         {
                             "example": {
                                 "id": "ca1adc6",
-                                "url": "/problems-v2/lightweight-problem-info",
+                                "url": "/problems-v2/v3/lightweight-problem-info",
                                 "name": null,
                                 "endpointHeaders": [],
                                 "endpointPathParameters": [],
@@ -77032,7 +77032,7 @@
                         "parts": []
                     },
                     "fullPath": {
-                        "head": "/problems-v2/problem-info",
+                        "head": "/problems-v2/v3/problem-info",
                         "parts": []
                     },
                     "pathParameters": [],
@@ -77088,7 +77088,7 @@
                         {
                             "example": {
                                 "id": "fb1f37f6",
-                                "url": "/problems-v2/problem-info",
+                                "url": "/problems-v2/v3/problem-info",
                                 "name": null,
                                 "endpointHeaders": [],
                                 "endpointPathParameters": [],
@@ -95413,7 +95413,7 @@
                         ]
                     },
                     "fullPath": {
-                        "head": "/problems-v2/problem-info/",
+                        "head": "/problems-v2/v3/problem-info/",
                         "parts": [
                             {
                                 "pathParameter": "problemId",
@@ -95524,7 +95524,7 @@
                         {
                             "example": {
                                 "id": "cde4a567",
-                                "url": "/problems-v2/problem-info/problemId",
+                                "url": "/problems-v2/v3/problem-info/problemId",
                                 "name": null,
                                 "endpointHeaders": [],
                                 "endpointPathParameters": [
@@ -104488,7 +104488,7 @@
                         ]
                     },
                     "fullPath": {
-                        "head": "/problems-v2/problem-info/",
+                        "head": "/problems-v2/v3/problem-info/",
                         "parts": [
                             {
                                 "pathParameter": "problemId",
@@ -104649,7 +104649,7 @@
                         {
                             "example": {
                                 "id": "25dad686",
-                                "url": "/problems-v2/problem-info/problemId/version/1",
+                                "url": "/problems-v2/v3/problem-info/problemId/version/1",
                                 "name": null,
                                 "endpointHeaders": [],
                                 "endpointPathParameters": [
@@ -155726,7 +155726,7 @@
                 },
                 "location": {
                     "method": "GET",
-                    "path": "/problems-v2/lightweight-problem-info"
+                    "path": "/problems-v2/v3/lightweight-problem-info"
                 },
                 "request": {
                     "type": "body",
@@ -155904,7 +155904,7 @@
                 },
                 "location": {
                     "method": "GET",
-                    "path": "/problems-v2/problem-info"
+                    "path": "/problems-v2/v3/problem-info"
                 },
                 "request": {
                     "type": "body",
@@ -156082,7 +156082,7 @@
                 },
                 "location": {
                     "method": "GET",
-                    "path": "/problems-v2/problem-info/{problemId}"
+                    "path": "/problems-v2/v3/problem-info/{problemId}"
                 },
                 "request": {
                     "type": "body",
@@ -156291,7 +156291,7 @@
                 },
                 "location": {
                     "method": "GET",
-                    "path": "/problems-v2/problem-info/{problemId}/version/{problemVersion}"
+                    "path": "/problems-v2/v3/problem-info/{problemId}/version/{problemVersion}"
                 },
                 "request": {
                     "type": "body",
