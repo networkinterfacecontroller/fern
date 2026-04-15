@@ -1,11 +1,13 @@
-openapi: 3.0.0
+openapi: 3.1.0
 info:
   title: Query Parameters API
-  version: 1.0.0
+  version: 0.0.0
 paths:
   /user/getUsername:
     get:
       operationId: search
+      tags:
+        - ''
       parameters:
         - name: limit
           in: query
@@ -34,126 +36,165 @@ paths:
           required: true
           schema:
             type: string
-            format: base64
         - name: user
           in: query
           required: true
           schema:
-            $ref: "#/components/schemas/User"
+            $ref: '#/components/schemas/User'
         - name: userList
           in: query
-          required: true
+          required: false
           schema:
             type: array
             items:
-              $ref: "#/components/schemas/User"
+              anyOf:
+                - $ref: '#/components/schemas/User'
+                - type: 'null'
         - name: optionalDeadline
           in: query
           required: false
           schema:
-            type: string
+            type:
+              - string
+              - 'null'
             format: date-time
         - name: keyValue
           in: query
           required: false
           schema:
-            type: object
+            type:
+              - object
+              - 'null'
             additionalProperties:
               type: string
         - name: optionalString
           in: query
           required: false
+          schema:
+            type:
+              - string
+              - 'null'
         - name: nestedUser
           in: query
           required: false
           schema:
-            $ref: "#/components/schemas/NestedUser"
+            anyOf:
+              - $ref: '#/components/schemas/NestedUser'
+              - type: 'null'
         - name: optionalUser
           in: query
           required: false
           schema:
-            $ref: "#/components/schemas/User"
+            anyOf:
+              - $ref: '#/components/schemas/User'
+              - type: 'null'
         - name: excludeUser
           in: query
           required: false
           schema:
             type: array
             items:
-              $ref: "#/components/schemas/User"
-          explode: true
+              anyOf:
+                - $ref: '#/components/schemas/User'
+                - type: 'null'
         - name: filter
           in: query
           required: false
           schema:
             type: array
             items:
-              type: string
-          explode: true
+              type:
+                - string
+                - 'null'
         - name: tags
           in: query
-          required: true
           description: List of tags. Serialized as a comma-separated list.
-          style: form
-          explode: false
+          required: false
           schema:
             type: array
             items:
-              type: string
+              type:
+                - string
+                - 'null'
         - name: optionalTags
           in: query
-          required: false
           description: Optional list of tags. Serialized as a comma-separated list.
-          style: form
-          explode: false
+          required: false
           schema:
             type: array
             items:
-              type: string
+              type:
+                - string
+                - 'null'
         - name: neighbor
           in: query
           required: false
           schema:
-            oneOf:
-              - $ref: "#/components/schemas/User"
-              - $ref: "#/components/schemas/NestedUser"
-              - type: string
-              - type: integer
+            anyOf:
+              - $ref: '#/components/schemas/SearchRequestNeighbor'
+              - type: 'null'
         - name: neighborRequired
           in: query
           required: true
           schema:
-            oneOf:
-              - $ref: "#/components/schemas/User"
-              - $ref: "#/components/schemas/NestedUser"
-              - type: string
-              - type: integer
+            $ref: '#/components/schemas/SearchRequestNeighborRequired'
       responses:
-        200:
+        '200':
           description: Successful response
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  results:
-                    type: array
-                    items:
-                      type: string
+                $ref: '#/components/schemas/SearchResponse'
 components:
   schemas:
+    SearchRequestNeighbor:
+      title: SearchRequestNeighbor
+      oneOf:
+        - $ref: '#/components/schemas/User'
+        - $ref: '#/components/schemas/NestedUser'
+        - type: string
+        - type: integer
+    SearchRequestNeighborRequired:
+      title: SearchRequestNeighborRequired
+      oneOf:
+        - $ref: '#/components/schemas/User'
+        - $ref: '#/components/schemas/NestedUser'
+        - type: string
+        - type: integer
+    SearchResponse:
+      title: SearchResponse
+      type: object
+      properties:
+        results:
+          type:
+            - array
+            - 'null'
+          items:
+            type: string
     User:
+      title: User
       type: object
       properties:
         name:
-          type: string
+          type:
+            - string
+            - 'null'
         tags:
-          type: array
+          type:
+            - array
+            - 'null'
           items:
             type: string
     NestedUser:
+      title: NestedUser
       type: object
       properties:
         name:
-          type: string
+          type:
+            - string
+            - 'null'
         user:
-          $ref: "#/components/schemas/User"
+          anyOf:
+            - $ref: '#/components/schemas/User'
+            - type: 'null'
+  securitySchemes: {}
