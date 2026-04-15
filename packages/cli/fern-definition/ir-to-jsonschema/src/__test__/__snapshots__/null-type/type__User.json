@@ -8,20 +8,13 @@
       "type": "string"
     },
     "deleted_at": {
-      "oneOf": [
-        {
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "object",
-            "array",
-            "null"
-          ]
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
       ]
     }
   },
