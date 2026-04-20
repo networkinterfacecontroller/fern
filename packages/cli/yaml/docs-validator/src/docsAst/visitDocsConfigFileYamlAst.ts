@@ -399,6 +399,7 @@ export async function visitDocsConfigFileYamlAst({
         },
         roles: noop,
         languages: noop,
+        translations: noop,
         theme: noop,
         libraries: noop
     });
