@@ -48,29 +48,31 @@ export class DynamicSnippetsJavaTestGenerator {
     }): Promise<void> {
         this.context.logger.debug("Generating dynamic snippet tests...");
         const absolutePathToOutputDir = await this.initializeProject(outputDir);
-        for (const [idx, { endpointId, request }] of requests.entries()) {
-            try {
-                const convertedRequest = convertDynamicEndpointSnippetRequest(request);
-                if (convertedRequest == null) {
-                    continue;
+        await Promise.all(
+            requests.map(async ({ endpointId, request }, idx) => {
+                try {
+                    const convertedRequest = convertDynamicEndpointSnippetRequest(request);
+                    if (convertedRequest == null) {
+                        return;
+                    }
+                    const response = await this.dynamicSnippetsGenerator.generate(convertedRequest, {
+                        config: {
+                            fullStyleClassName: `Example${idx}`,
+                            fullStylePackageName: "com.snippets"
+                        } as Config,
+                        style: Style.Full,
+                        endpointId
+                    });
+                    const dynamicSnippetFilePath = this.getTestFilePath({ absolutePathToOutputDir, idx });
+                    await mkdir(path.dirname(dynamicSnippetFilePath), { recursive: true });
+                    await writeFile(dynamicSnippetFilePath, response.snippet);
+                } catch (error) {
+                    this.context.logger.error(
+                        `Failed to generate dynamic snippet for endpoint ${JSON.stringify(request.endpoint)}: ${error}`
+                    );
                 }
-                const response = await this.dynamicSnippetsGenerator.generate(convertedRequest, {
-                    config: {
-                        fullStyleClassName: `Example${idx}`,
-                        fullStylePackageName: "com.snippets"
-                    } as Config,
-                    style: Style.Full,
-                    endpointId
-                });
-                const dynamicSnippetFilePath = this.getTestFilePath({ absolutePathToOutputDir, idx });
-                await mkdir(path.dirname(dynamicSnippetFilePath), { recursive: true });
-                await writeFile(dynamicSnippetFilePath, response.snippet);
-            } catch (error) {
-                this.context.logger.error(
-                    `Failed to generate dynamic snippet for endpoint ${JSON.stringify(request.endpoint)}: ${error}`
-                );
-            }
-        }
+            })
+        );
         this.context.logger.debug("Dynamic snippets test files generated, running spotlessApply...");
         const gradlewPath = join(outputDir, RelativeFilePath.of("gradlew"));
         const gradlewExists = await doesPathExist(gradlewPath, "file");
