@@ -1,0 +1,2 @@
+commit	median_e2e_ms	median_gen_ms	baseline_e2e_ms	change_pct	status	description
+n/a	66443	49200	66443	0.0	keep	baseline (Square OpenAPI spec, 3135 generated files, JDK 17)
