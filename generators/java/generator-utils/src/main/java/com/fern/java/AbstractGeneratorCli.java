@@ -57,6 +57,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.immutables.value.Value;
 import org.slf4j.Logger;
@@ -533,8 +536,7 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
                     customConfig.gradleCentralDependencyManagement());
         }
         ICustomConfig.OutputDirectory outputDirectoryMode = customConfig.outputDirectory();
-        generatedFiles.forEach(generatedFile ->
-                generatedFile.write(outputDirectory, true, customConfig.packagePrefix(), outputDirectoryMode));
+        writeFilesInParallel(outputDirectory, true, customConfig.packagePrefix(), outputDirectoryMode);
         copyLicenseFile(generatorConfig);
         if (publishResult.generateFullProject()) {
             copyGradleWrapperFromResources(outputDirectory, customConfig.gradleDistributionUrl());
@@ -583,8 +585,7 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
                 mavenGithubPublishInfo.map(MavenGithubPublishInfo::getRegistryUrl),
                 mavenGithubPublishInfo.flatMap(MavenGithubPublishInfo::getSignature)));
         // write files to disk
-        generatedFiles.forEach(generatedFile -> generatedFile.write(
-                outputDirectory, false, Optional.empty(), ICustomConfig.OutputDirectory.PROJECT_ROOT));
+        writeFilesInParallel(outputDirectory, false, Optional.empty(), ICustomConfig.OutputDirectory.PROJECT_ROOT);
         copyLicenseFile(generatorConfig);
         copyGradleWrapperFromResources(outputDirectory, customConfig.gradleDistributionUrl());
     }
@@ -629,8 +630,7 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
                 customConfig.gradlePluginManagement(),
                 customConfig.gradleCentralDependencyManagement());
 
-        generatedFiles.forEach(generatedFile -> generatedFile.write(
-                outputDirectory, false, Optional.empty(), ICustomConfig.OutputDirectory.PROJECT_ROOT));
+        writeFilesInParallel(outputDirectory, false, Optional.empty(), ICustomConfig.OutputDirectory.PROJECT_ROOT);
         copyLicenseFile(generatorConfig);
         copyGradleWrapperFromResources(outputDirectory, customConfig.gradleDistributionUrl());
 
@@ -692,6 +692,25 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
 
     protected final void addGeneratedFile(GeneratedFile generatedFile) {
         generatedFiles.add(generatedFile);
+    }
+
+    private void writeFilesInParallel(
+            Path directory,
+            boolean isLocal,
+            Optional<String> existingPrefix,
+            ICustomConfig.OutputDirectory outputDirectoryMode) {
+        int numThreads = Math.min(generatedFiles.size(), Runtime.getRuntime().availableProcessors() * 2);
+        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        for (GeneratedFile file : generatedFiles) {
+            executor.submit(() -> file.write(directory, isLocal, existingPrefix, outputDirectoryMode));
+        }
+        executor.shutdown();
+        try {
+            executor.awaitTermination(5, TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while writing files", e);
+        }
     }
 
     private void addRootProjectFiles(
