@@ -166,7 +166,7 @@ if [ "$QUICK_MODE" != "--quick" ] && [ -f "$BASELINE_DIR/manifest.sha256" ]; the
 
   if [ -d "$OUTPUT_DIR" ] && [ "$(find "$OUTPUT_DIR" -type f | head -1)" ]; then
     CURRENT_MANIFEST="/tmp/autoresearch-java-current-manifest.sha256"
-    (cd "$OUTPUT_DIR" && find . -type f ! -name 'snippet.json' ! -name '*.class' ! -path './.gradle/*' ! -path './gradle/*' | sort | xargs shasum -a 256) > "$CURRENT_MANIFEST" 2>/dev/null || true
+    (cd "$OUTPUT_DIR" && find . -type f ! -name 'snippet.json' ! -name '*.class' ! -path './.gradle/*' ! -path './gradle/*' ! -path './build/*' | sort | xargs shasum -a 256) > "$CURRENT_MANIFEST" 2>/dev/null || true
 
     if diff -q "$BASELINE_DIR/manifest.sha256" "$CURRENT_MANIFEST" > /dev/null 2>&1; then
       VALIDATION="identical"
