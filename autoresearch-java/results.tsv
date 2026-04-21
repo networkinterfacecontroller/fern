@@ -2,3 +2,4 @@ commit	median_e2e_ms	median_gen_ms	baseline_e2e_ms	change_pct	status	description
 n/a	66443	49200	66443	0.0	keep	baseline (Square OpenAPI spec, 3135 generated files, JDK 17)
 ed53edb	63735	48100	66443	-4.1	keep	exp-001: parallelize file writes with thread pool (availableProcessors*2 threads)
 d4ba440	55000	39400	66443	-17.2	keep	exp-002: overlap v2 generator with v1 (start v2 async before IR parsing, gen -18.1%)
+0d91292	54424	38900	66443	-18.1	keep	exp-003: single-pass IR deserialization (skip tree model, direct readValue from bytes)
