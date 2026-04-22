@@ -383,20 +383,27 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
         GeneratorConfig generatorConfig = getGeneratorConfig(pluginPath);
         DefaultGeneratorExecClient generatorExecClient = new DefaultGeneratorExecClient(generatorConfig);
         try {
+            long t0 = System.currentTimeMillis();
             log(generatorExecClient, "Starting Java SDK generation");
 
             // Start v2 generator asynchronously — it reads the config/IR independently
             // and generates docs (README, reference, snippets) which don't depend on v1 output.
             Thread v2Thread = new Thread(() -> {
                 try {
+                    long v2Start = System.currentTimeMillis();
                     runV2Generator(generatorExecClient, args);
+                    log.info("[perf] v2 generator: {}ms", System.currentTimeMillis() - v2Start);
                 } catch (Exception e) {
                     throw new RuntimeException("V2 generator failed", e);
                 }
             }, "java-v2-generator");
             v2Thread.start();
 
+            long t1 = System.currentTimeMillis();
             IntermediateRepresentation ir = getIr(generatorConfig);
+            log.info("[perf] IR deserialization: {}ms", System.currentTimeMillis() - t1);
+
+            long t2 = System.currentTimeMillis();
             this.outputDirectory = Paths.get(generatorConfig.getOutput().getPath());
             generatorConfig
                     .getOutput()
@@ -432,13 +439,17 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
                             throw new RuntimeException("Encountered unknown output mode: " + unknownType);
                         }
                     });
+            log.info("[perf] v1 generation + file write: {}ms", System.currentTimeMillis() - t2);
             log(generatorExecClient, "Completed Java v1 SDK generation");
 
             // Wait for v2 to complete
+            long t3 = System.currentTimeMillis();
             v2Thread.join(300_000); // 5 minute timeout
             if (v2Thread.isAlive()) {
                 throw new RuntimeException("V2 generator timed out after 5 minutes");
             }
+            log.info("[perf] v2 join wait: {}ms", System.currentTimeMillis() - t3);
+            log.info("[perf] total container: {}ms", System.currentTimeMillis() - t0);
 
             generatorExecClient.sendUpdate(GeneratorUpdate.exitStatusUpdate(
                     ExitStatusUpdate.successful(SuccessfulStatusUpdate.builder().build())));
@@ -736,6 +747,7 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
             boolean isLocal,
             Optional<String> existingPrefix,
             ICustomConfig.OutputDirectory outputDirectoryMode) {
+        long writeStart = System.currentTimeMillis();
         int numThreads = Math.min(generatedFiles.size(), Runtime.getRuntime().availableProcessors() * 2);
         ExecutorService executor = Executors.newFixedThreadPool(numThreads);
         for (GeneratedFile file : generatedFiles) {
@@ -748,6 +760,8 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
             Thread.currentThread().interrupt();
             throw new RuntimeException("Interrupted while writing files", e);
         }
+        log.info("[perf] writeFiles ({} files, {} threads): {}ms",
+                generatedFiles.size(), numThreads, System.currentTimeMillis() - writeStart);
     }
 
     private void addRootProjectFiles(

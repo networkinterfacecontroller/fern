@@ -263,6 +263,7 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
             IntermediateRepresentation ir,
             DefaultGeneratorExecClient generatorExecClient) {
 
+        long genStart = System.currentTimeMillis();
         log(generatorExecClient, "Generating core SDK files");
 
         // core
@@ -537,11 +538,14 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
         this.addGeneratedFile(generatedMediaTypesFile);
 
         // types
+        long coreTime = System.currentTimeMillis() - genStart;
+        long typesStart = System.currentTimeMillis();
         log(generatorExecClient, "Generating data types and models");
         TypesGenerator typesGenerator = new TypesGenerator(context);
         Result generatedTypes = typesGenerator.generateFiles();
         generatedTypes.getTypes().values().forEach(this::addGeneratedFile);
         generatedTypes.getInterfaces().values().forEach(this::addGeneratedFile);
+        log.info("[perf] types generation: {}ms", System.currentTimeMillis() - typesStart);
 
         // errors
         Map<ErrorId, GeneratedJavaFile> generatedErrors = KeyedStream.stream(
@@ -581,6 +585,7 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
         generatedInferredAuthTokenSupplier.ifPresent(this::addGeneratedFile);
 
         // subpackage clients and their WebSocket channels
+        long clientsStart = System.currentTimeMillis();
         log(generatorExecClient, "Generating API client classes");
         ir.getSubpackages().values().forEach(subpackage -> {
             // Generate subpackage clients if there are endpoints or WebSocket channels
@@ -689,6 +694,11 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
         this.addGeneratedFile(generatedAsyncRootClient.builderClass());
         generatedAsyncRootClient.rawClient().ifPresent(this::addGeneratedFile);
         generatedAsyncRootClient.wrappedRequests().forEach(this::addGeneratedFile);
+
+        long clientsTime = System.currentTimeMillis() - clientsStart;
+        long typesTime = clientsStart - typesStart;
+        log.info("[perf] generateClient — core: {}ms, types+errors: {}ms, clients: {}ms, total: {}ms",
+                coreTime, typesTime, clientsTime, System.currentTimeMillis() - genStart);
 
         context.getCustomConfig().customDependencies().ifPresent(deps -> {
             for (String dep : deps) {

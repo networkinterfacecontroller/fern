@@ -11,12 +11,14 @@ public abstract class GeneratedFile {
 
     public abstract Optional<String> directoryPrefix();
 
+    private static final java.util.Set<Path> createdPrefixDirs = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public final void write(
             Path directory, boolean isLocal, Optional<String> existingPrefix, OutputDirectory outputDirectoryMode) {
         Path effectiveDirectory = directory;
         if (directoryPrefix().isPresent()) {
             effectiveDirectory = directory.resolve(directoryPrefix().get());
-            if (!effectiveDirectory.toFile().exists()) {
+            if (createdPrefixDirs.add(effectiveDirectory)) {
                 effectiveDirectory.toFile().mkdirs();
             }
         }
