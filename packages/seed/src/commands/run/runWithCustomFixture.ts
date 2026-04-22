@@ -1,7 +1,10 @@
 import { GeneratorGroup, GeneratorInvocation, PROJECT_CONFIG_FILENAME } from "@fern-api/configuration";
 import { AbsoluteFilePath, doesPathExist, join, RelativeFilePath } from "@fern-api/fs-utils";
 import { LogLevel } from "@fern-api/logger";
-import { AbstractAPIWorkspace, getBaseOpenAPIWorkspaceSettingsFromGeneratorInvocation } from "@fern-api/workspace-loader";
+import {
+    AbstractAPIWorkspace,
+    getBaseOpenAPIWorkspaceSettingsFromGeneratorInvocation
+} from "@fern-api/workspace-loader";
 import { readFile } from "fs/promises";
 import path from "path";
 import tmp from "tmp-promise";

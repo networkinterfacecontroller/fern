@@ -460,4 +460,3 @@ function stripFieldFromIr(ir: unknown, field: string): unknown {
     const { [field]: _, ...rest } = ir as Record<string, unknown>;
     return rest;
 }
-
