@@ -1,2 +1,4 @@
 commit	median_e2e_ms	median_gen_ms	baseline_e2e_ms	change_pct	status	description
-n/a	12588	5600	12588	0.0	keep	baseline (Docker mode, Square OpenAPI spec, JDK 17, Docker 29.2.1)
+n/a	28470	5500	28470	0.0	keep	baseline (Docker mode, Square API, JDK 17, Docker 29.2.1, includes cached rebuild ~20s)
+bff3336	29389	5700	28470	+3.2	noise	exp-017: skip full IR write in Docker mode (57MB JSON.stringify never read; within noise)
+6e823b4	7598	5700	28470	-73.3	keep	exp-018: fix --skip-build to actually skip Docker rebuild (~20s cached rebuild eliminated)
