@@ -6,3 +6,4 @@ d4ba440	55000	39400	66443	-17.2	keep	exp-002: overlap v2 generator with v1 (star
 9449825	53120	37800	66443	-20.1	keep	exp-005: eliminate duplicate workspace loading in seed run command
 ba6d3d8	53143	37600	66443	-20.0	discard	exp-006: parallelize dynamic snippet generation (Promise.all CPU-bound, no effect in single-threaded Node.js)
 5689f7f	24148	7500	66443	-63.7	keep	exp-007: skip Gradle spotlessApply for dynamic snippet tests (30s Gradle JVM startup + formatting, gen -84.8%)
+cf154e4	17336	7500	66443	-73.9	keep	exp-008: add --skip-build flag to seed run (skip redundant Gradle+turbo build step, saves ~7s)
