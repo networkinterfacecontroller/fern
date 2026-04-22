@@ -22,6 +22,7 @@ export declare namespace TestRunner {
         lock: Semaphore;
         taskContextFactory: TaskContextFactory;
         skipScripts: boolean;
+        skipBuild?: boolean;
         scriptRunner: ScriptRunner | undefined;
         keepContainer: boolean;
         inspect: boolean;
@@ -134,6 +135,7 @@ export abstract class TestRunner {
     protected readonly lock: Semaphore;
     protected readonly taskContextFactory: TaskContextFactory;
     private readonly skipScripts: boolean;
+    protected readonly skipBuild: boolean;
     protected readonly keepContainer: boolean;
     private scriptRunner: ScriptRunner | undefined;
     private readonly workspaceCache: WorkspaceCache | undefined;
@@ -144,6 +146,7 @@ export abstract class TestRunner {
         lock,
         taskContextFactory,
         skipScripts,
+        skipBuild,
         keepContainer,
         scriptRunner,
         workspaceCache,
@@ -153,6 +156,7 @@ export abstract class TestRunner {
         this.lock = lock;
         this.taskContextFactory = taskContextFactory;
         this.skipScripts = skipScripts;
+        this.skipBuild = skipBuild ?? false;
         this.keepContainer = keepContainer;
         this.scriptRunner = scriptRunner;
         this.workspaceCache = workspaceCache;
@@ -189,7 +193,7 @@ export abstract class TestRunner {
         let lockAcquired = false;
         try {
             if (this.buildInvocation == null) {
-                this.buildInvocation = this.build();
+                this.buildInvocation = this.skipBuild ? Promise.resolve() : this.build();
             }
             await this.buildInvocation;
 

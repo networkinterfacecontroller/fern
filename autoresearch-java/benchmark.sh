@@ -93,6 +93,14 @@ if ! docker build -f generators/java/sdk/Dockerfile -t "$DOCKER_IMAGE" . > /tmp/
   exit 1
 fi
 
+# When running from a git worktree, seed uses a worktree-scoped image tag
+# (e.g. :local-wt-60a1152a). Create a tag alias so the pre-built image is found.
+if [ -f "$REPO_ROOT/.git" ]; then
+  WORKTREE_HASH=$(echo -n "$REPO_ROOT" | shasum -a 256 | cut -c1-8)
+  docker tag "$DOCKER_IMAGE" "fernapi/fern-java-sdk:local-wt-${WORKTREE_HASH}" 2>/dev/null || true
+  echo "  Tagged worktree alias: local-wt-${WORKTREE_HASH}"
+fi
+
 # Step 4: Build seed CLI (the orchestrator that invokes Docker)
 echo "  [4/4] Building seed CLI..."
 if ! pnpm turbo run dist:cli --filter @fern-api/seed-cli > /tmp/autoresearch-java-build-seed.log 2>&1; then
