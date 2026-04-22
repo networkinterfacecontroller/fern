@@ -8,3 +8,4 @@ ba6d3d8	53143	37600	66443	-20.0	discard	exp-006: parallelize dynamic snippet gen
 5689f7f	24148	7500	66443	-63.7	keep	exp-007: skip Gradle spotlessApply for dynamic snippet tests (30s Gradle JVM startup + formatting, gen -84.8%)
 cf154e4	17336	7500	66443	-73.9	keep	exp-008: add --skip-build flag to seed run (skip redundant Gradle+turbo build step, saves ~7s)
 83b8ad8	14885	7400	66443	-77.6	keep	exp-009: bypass turbo in benchmark (call seed CLI directly, saves ~2.5s)
+b1d9ed5	14481	6900	66443	-78.2	keep	exp-010: JSON.stringify for IR serialization (gen -6.8%, replaced streaming JSON)
