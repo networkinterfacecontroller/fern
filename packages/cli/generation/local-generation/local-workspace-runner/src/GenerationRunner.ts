@@ -179,9 +179,7 @@ export class GenerationRunner {
             generationLanguage: generatorInvocation.language,
             keywords: generatorInvocation.keywords,
             smartCasing: generatorInvocation.smartCasing,
-            exampleGeneration: shouldDeferExamples
-                ? { ...exampleGeneration, disabled: true }
-                : exampleGeneration,
+            exampleGeneration: shouldDeferExamples ? { ...exampleGeneration, disabled: true } : exampleGeneration,
             readme: generatorInvocation.readme,
             version: outputVersionOverride,
             packageName: generatorsYml.getPackageName({ generatorInvocation }),

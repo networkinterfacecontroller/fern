@@ -697,8 +697,12 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
 
         long clientsTime = System.currentTimeMillis() - clientsStart;
         long typesTime = clientsStart - typesStart;
-        log.info("[perf] generateClient — core: {}ms, types+errors: {}ms, clients: {}ms, total: {}ms",
-                coreTime, typesTime, clientsTime, System.currentTimeMillis() - genStart);
+        log.info(
+                "[perf] generateClient — core: {}ms, types+errors: {}ms, clients: {}ms, total: {}ms",
+                coreTime,
+                typesTime,
+                clientsTime,
+                System.currentTimeMillis() - genStart);
 
         context.getCustomConfig().customDependencies().ifPresent(deps -> {
             for (String dep : deps) {
