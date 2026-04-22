@@ -4,6 +4,7 @@ import { CliError } from "@fern-api/task-context";
 import {
     CONTAINER_CODEGEN_OUTPUT_DIRECTORY,
     CONTAINER_GENERATOR_CONFIG_PATH,
+    CONTAINER_PATH_TO_FULL_IR,
     CONTAINER_PATH_TO_IR,
     CONTAINER_PATH_TO_SNIPPET,
     CONTAINER_PATH_TO_SNIPPET_TEMPLATES,
@@ -45,6 +46,7 @@ export class ContainerExecutionEnvironment implements ExecutionEnvironment {
     public async execute({
         generatorName,
         irPath,
+        fullIrPath,
         configPath,
         outputPath,
         snippetPath,
@@ -70,6 +72,10 @@ export class ContainerExecutionEnvironment implements ExecutionEnvironment {
             binds.push(`${snippetTemplatePath}:${CONTAINER_PATH_TO_SNIPPET_TEMPLATES}`);
         }
 
+        if (fullIrPath) {
+            binds.push(`${fullIrPath}:${CONTAINER_PATH_TO_FULL_IR}:ro`);
+        }
+
         if (licenseFilePath) {
             binds.push(`${licenseFilePath}:/tmp/LICENSE:ro`);
         }
@@ -79,6 +85,9 @@ export class ContainerExecutionEnvironment implements ExecutionEnvironment {
         }
 
         const envVars: Record<string, string> = {};
+        if (fullIrPath) {
+            envVars["FULL_IR_PATH"] = CONTAINER_PATH_TO_FULL_IR;
+        }
         const ports: Record<string, string> = {};
         if (inspect) {
             envVars["NODE_OPTIONS"] = `--inspect-brk=0.0.0.0:${DEFAULT_NODE_DEBUG_PORT}`;

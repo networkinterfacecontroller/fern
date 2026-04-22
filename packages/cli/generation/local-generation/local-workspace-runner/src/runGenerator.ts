@@ -130,7 +130,11 @@ export async function writeFilesToDiskAndRunGenerator({
     // for ~97% of IR size (52MB of 57MB for Square API). Stripping before migration
     // means jsonOrThrow processes 5MB instead of 57MB, saving ~1.1s.
     const strippedIr = stripExamplesFromIr(ir);
-    context.logger.debug(`[perf] stripExamples: ${Date.now() - t0}ms`);
+    context.logger.info(`[perf] stripExamples: ${Date.now() - t0}ms`);
+
+    // Strip ir.dynamic (4.78MB, 53% of the 9MB stripped IR) — v1 never reads it.
+    // v2 needs dynamic for snippet generation and reads it from FULL_IR_PATH instead.
+    const v1Ir = stripFieldFromIr(strippedIr, "dynamic");
 
     const t1 = Date.now();
     const { migrated } = await getIntermediateRepresentation({
@@ -143,9 +147,9 @@ export async function writeFilesToDiskAndRunGenerator({
         version: version ?? outputVersionOverride,
         sourceConfig: getSourceConfig(workspace, executionEnvironment?.usesContainerPaths ?? true),
         includeOptionalRequestPropertyExamples,
-        ir: strippedIr as IntermediateRepresentation
+        ir: v1Ir as IntermediateRepresentation
     });
-    context.logger.debug(`[perf] getIntermediateRepresentation: ${Date.now() - t1}ms`);
+    context.logger.info(`[perf] getIntermediateRepresentation: ${Date.now() - t1}ms`);
 
     // Write migrated IR for v1 (no examples — v1 doesn't use them)
     const t2 = Date.now();
@@ -155,7 +159,7 @@ export async function writeFilesToDiskAndRunGenerator({
         context,
         ir: migrated
     });
-    context.logger.debug(`[perf] writeV1IR: ${Date.now() - t2}ms`);
+    context.logger.info(`[perf] writeV1IR: ${Date.now() - t2}ms`);
 
     // Reserve path for full IR (v2 will poll for this file)
     const fullIrFilename = "ir-full.json";
@@ -258,19 +262,21 @@ export async function writeFilesToDiskAndRunGenerator({
 
     const t4 = Date.now();
 
-    // Only write the full IR (57MB) for native execution where FULL_IR_PATH is used.
-    // In Docker mode, the container only mounts the stripped IR at /fern/ir.json — the
-    // full IR file is never read, so skip the expensive JSON.stringify + disk write.
-    if (!environment.usesContainerPaths) {
-        const t3 = Date.now();
+    // Write the full IR (with ir.dynamic) for v2 which reads via FULL_IR_PATH.
+    // Docker: write strippedIr (camelCase, no examples, has dynamic) — ~9MB
+    // Native: write original ir (camelCase, with examples + dynamic) — ~57MB
+    const t3 = Date.now();
+    if (environment.usesContainerPaths) {
+        await writeFile(absolutePathToFullIr, JSON.stringify(strippedIr));
+    } else {
         await writeFile(absolutePathToFullIr, JSON.stringify(ir));
-        context.logger.debug(`[perf] writeFullIR: ${Date.now() - t3}ms`);
     }
+    context.logger.info(`[perf] writeFullIR: ${Date.now() - t3}ms`);
 
     await environment.execute({
         generatorName: generatorInvocation.name,
         irPath: absolutePathToIr,
-        fullIrPath: environment.usesContainerPaths ? undefined : absolutePathToFullIr,
+        fullIrPath: absolutePathToFullIr,
         configPath: absolutePathToWriteConfigJson,
         outputPath: absolutePathToTmpOutputDirectory,
         snippetPath: absolutePathToTmpSnippetJSON,
@@ -281,8 +287,8 @@ export async function writeFilesToDiskAndRunGenerator({
         inspect,
         runner
     });
-    context.logger.debug(`[perf] execute: ${Date.now() - t4}ms`);
-    context.logger.debug(`[perf] total orchestration: ${Date.now() - t0}ms`);
+    context.logger.info(`[perf] execute: ${Date.now() - t4}ms`);
+    context.logger.info(`[perf] total orchestration: ${Date.now() - t0}ms`);
 
     const taskHandler = new LocalTaskHandler({
         context,
@@ -399,5 +405,18 @@ function stripExamplesFromIr(ir: unknown): unknown {
         };
     }
     return { ...irObj, services: strippedServices };
+}
+
+/**
+ * Strips a top-level field from the IR object.
+ * Used to remove ir.dynamic (4.78MB, 53% of IR) before v1 migration/parsing
+ * since v1 never reads it.
+ */
+function stripFieldFromIr(ir: unknown, field: string): unknown {
+    if (ir == null || typeof ir !== "object") {
+        return ir;
+    }
+    const { [field]: _, ...rest } = ir as Record<string, unknown>;
+    return rest;
 }
 
