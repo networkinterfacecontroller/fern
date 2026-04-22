@@ -6052,6 +6052,9 @@ importers:
       '@fern-api/ir-sdk':
         specifier: workspace:*
         version: link:../../../../ir-sdk
+      '@fern-api/ir-utils':
+        specifier: workspace:*
+        version: link:../../../../commons/ir-utils
       '@fern-api/java-dynamic-snippets':
         specifier: workspace:*
         version: link:../../../../../generators/java-v2/dynamic-snippets

@@ -162,18 +162,26 @@ export class GenerationRunner {
             throw new CliError({ message: "Output path is required for generation", code: CliError.Code.ConfigError });
         }
 
-        // Generate IR once here
+        // EXP-022: Defer example generation to overlap with container execution.
+        // Generate base IR without examples (~400ms instead of ~1550ms), then
+        // run example generation (~1150ms) in parallel with container execution.
+        const exampleGeneration = {
+            includeOptionalRequestPropertyExamples: true,
+            disabled: generatorInvocation.disableExamples ?? false,
+            skipAutogenerationIfManualExamplesExist: skipAutogenerationIfManualExamplesExist ?? false
+        };
+        const shouldDeferExamples = !exampleGeneration.disabled;
+
+        const irStart = Date.now();
         const rawIr = generateIntermediateRepresentation({
             workspace,
             audiences: generatorGroup.audiences,
             generationLanguage: generatorInvocation.language,
             keywords: generatorInvocation.keywords,
             smartCasing: generatorInvocation.smartCasing,
-            exampleGeneration: {
-                includeOptionalRequestPropertyExamples: true,
-                disabled: generatorInvocation.disableExamples,
-                skipAutogenerationIfManualExamplesExist: skipAutogenerationIfManualExamplesExist ?? false
-            },
+            exampleGeneration: shouldDeferExamples
+                ? { ...exampleGeneration, disabled: true }
+                : exampleGeneration,
             readme: generatorInvocation.readme,
             version: outputVersionOverride,
             packageName: generatorsYml.getPackageName({ generatorInvocation }),
@@ -191,10 +199,10 @@ export class GenerationRunner {
                 ciProvider: detectCiProvider()
             }
         });
+        context.logger.info(`[perf] generateIR: ${Date.now() - irStart}ms`);
 
         const workspaceTempDir = await getWorkspaceTempDir();
 
-        // Pass the generated IR to writeFilesToDiskAndRunGenerator
         return writeFilesToDiskAndRunGenerator({
             organization,
             absolutePathToFernConfig,
@@ -224,7 +232,14 @@ export class GenerationRunner {
             runner: undefined,
             ai: workspace.generatorsConfiguration?.ai,
             absolutePathToSpecRepo: undefined,
-            skipFernignore
+            skipFernignore,
+            deferredExampleGeneration: shouldDeferExamples
+                ? {
+                      exampleGeneration,
+                      generationLanguage: generatorInvocation.language,
+                      smartCasing: generatorInvocation.smartCasing
+                  }
+                : undefined
         });
     }
 }

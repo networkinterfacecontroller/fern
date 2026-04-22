@@ -4,3 +4,4 @@ bff3336	29389	5700	28470	+3.2	noise	exp-017: skip full IR write in Docker mode (
 6e823b4	7598	5700	28470	-73.3	keep	exp-018: fix --skip-build to actually skip Docker rebuild (~20s cached rebuild eliminated)
 60a0beb	7372	5700	7598	-3.0	noise	exp-019: cache directory creation in JavaFileWriter + GeneratedFile (within noise)
 pending	7470	5400	7598	-2.6	keep	exp-020: strip ir.dynamic (4.78MB) from v1 IR + provide to v2 via FULL_IR_PATH (fixes v2 in Docker mode; -5.3% gen_ms)
+pending	6092	4100	7598	-24.1	keep	exp-022: defer example generation (~1150ms) to overlap with container execution via Promise.all
