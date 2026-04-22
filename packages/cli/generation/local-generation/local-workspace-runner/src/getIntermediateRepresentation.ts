@@ -10,7 +10,6 @@ import { Audiences, generatorsYml } from "@fern-api/configuration";
 import { getIrVersionForGenerator } from "@fern-api/core";
 import { generateIntermediateRepresentation } from "@fern-api/ir-generator";
 import {
-    INTERMEDIATE_REPRESENTATION_MIGRATOR,
     migrateIntermediateRepresentationForGenerator,
     migrateIntermediateRepresentationThroughVersion
 } from "@fern-api/ir-migrations";
@@ -105,17 +104,6 @@ export async function getIntermediateRepresentation({
         );
         resolvedIrVersionOverride = irVersionFromFdr;
     }
-    // Check if the target version matches the latest IR version, in which case
-    // we can skip both migration and the expensive jsonOrThrow validation.
-    const latestIrVersion = INTERMEDIATE_REPRESENTATION_MIGRATOR.migrations[0]?.laterVersion;
-    if (resolvedIrVersionOverride != null && resolvedIrVersionOverride === latestIrVersion) {
-        context.logger.debug(`IR version ${resolvedIrVersionOverride} is latest, skipping migration`);
-        return {
-            latest: intermediateRepresentation,
-            migrated: intermediateRepresentation
-        };
-    }
-
     const migratedIntermediateRepresentation =
         resolvedIrVersionOverride != null
             ? await migrateIntermediateRepresentationThroughVersion({
