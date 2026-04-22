@@ -1,11 +1,20 @@
 #!/bin/bash
-# Autoresearch benchmark harness for Fern Java SDK generator.
-# Compiles the generator (Gradle v1 + TypeScript v2), runs generation against
-# Square's OpenAPI spec, and reports timing + correctness validation.
+# Autoresearch benchmark harness for Fern Java SDK generator (Docker mode).
+#
+# Matches the CI benchmark flow: builds a Docker image, then runs generation
+# inside a Docker container — the same code path as `pnpm seed:local run` and
+# the CI benchmark action (.github/actions/run-benchmark/action.yaml).
+#
+# Changes that improve timings here should also improve CI benchmark results.
+#
+# Flow:
+#   1. Build phase (one-time): Gradle distTar → TypeScript v2 CLI → Docker image → seed CLI
+#   2. Benchmark phase (N runs): seed CLI runs generation in Docker with --skip-build
+#   3. Validation: compare generated output to baseline manifest
 #
 # Usage:
-#   ./autoresearch-java/benchmark.sh              # 5 runs (default)
-#   ./autoresearch-java/benchmark.sh 3            # 3 runs
+#   ./autoresearch-java/benchmark.sh              # 3 runs (default)
+#   ./autoresearch-java/benchmark.sh 5            # 5 runs
 #   ./autoresearch-java/benchmark.sh 1 --quick    # 1 run, skip validation
 set -euo pipefail
 
@@ -28,93 +37,108 @@ if ! java -version &>/dev/null 2>&1; then
 fi
 echo "Java: $(java -version 2>&1 | head -1)"
 
-NUM_RUNS=${1:-5}
+NUM_RUNS=${1:-3}
 QUICK_MODE="${2:-}"
 SPEC_PATH="benchmarks/fern/apis/square"
 GENERATOR="java-sdk"
 BASELINE_DIR="autoresearch-java/baseline"
 OUTPUT_DIR="/tmp/autoresearch-java-square-output"
+DOCKER_IMAGE="fernapi/fern-java-sdk:local"
 GEN_TIMES=()
 E2E_TIMES=()
 
-# --- Check spec exists ---
+# --- Check prerequisites ---
 if [ ! -f "$SPEC_PATH/openapi.json" ]; then
   echo "ERROR: Square OpenAPI spec not found at $SPEC_PATH/openapi.json"
-  echo "Fetch it with: curl -L https://raw.githubusercontent.com/square/square-openapi/master/openapi.json -o $SPEC_PATH/openapi.json"
+  echo "Fetch it with the fetch-benchmark-specs action or manually."
   exit 1
 fi
 
-# --- Compile Java v1 (Gradle) + Java v2 (TypeScript) + seed CLI ---
-echo "=== Compiling ==="
-COMPILE_START=$(python3 -c 'import time; print(int(time.time()*1000))')
-
-# Build Java v1 distribution
-echo "  [1/4] Building Java v1 (Gradle distTar)..."
-if ! (cd generators/java && ./gradlew :sdk:distTar > /tmp/autoresearch-java-compile-v1.log 2>&1); then
-  COMPILE_END=$(python3 -c 'import time; print(int(time.time()*1000))')
-  COMPILE_MS=$(( COMPILE_END - COMPILE_START ))
-  echo "COMPILE_FAILED: Java v1 Gradle build (${COMPILE_MS}ms)"
-  tail -30 /tmp/autoresearch-java-compile-v1.log
-  echo "---"
-  echo "status: compile_failed_v1"
-  echo "compile_ms: $COMPILE_MS"
+if ! docker info &>/dev/null 2>&1; then
+  echo "ERROR: Docker is not running. Start Docker Desktop and try again."
   exit 1
 fi
 
-# Extract distribution
-echo "  [2/4] Extracting Java v1 distribution..."
-(cd generators/java/sdk && tar -xvf build/distributions/sdk.tar -C . > /dev/null 2>&1)
+echo "Docker: $(docker --version)"
 
-# Build Java v2 CLI (TypeScript)
-echo "  [3/4] Building Java v2 (TypeScript CLI)..."
-if ! (pnpm turbo run compile --filter @fern-api/java-sdk > /tmp/autoresearch-java-compile-v2.log 2>&1 && \
-      pnpm turbo run dist:cli --filter @fern-api/java-sdk >> /tmp/autoresearch-java-compile-v2.log 2>&1); then
-  COMPILE_END=$(python3 -c 'import time; print(int(time.time()*1000))')
-  COMPILE_MS=$(( COMPILE_END - COMPILE_START ))
-  echo "COMPILE_FAILED: Java v2 TypeScript build (${COMPILE_MS}ms)"
-  tail -30 /tmp/autoresearch-java-compile-v2.log
-  echo "---"
-  echo "status: compile_failed_v2"
-  echo "compile_ms: $COMPILE_MS"
-  exit 1
-fi
-
-# Build seed CLI
-echo "  [4/4] Building seed CLI..."
-if ! pnpm turbo run dist:cli --filter @fern-api/seed-cli > /tmp/autoresearch-java-compile-seed.log 2>&1; then
-  COMPILE_END=$(python3 -c 'import time; print(int(time.time()*1000))')
-  COMPILE_MS=$(( COMPILE_END - COMPILE_START ))
-  echo "COMPILE_FAILED: seed CLI (${COMPILE_MS}ms)"
-  tail -30 /tmp/autoresearch-java-compile-seed.log
-  echo "---"
-  echo "status: compile_failed_seed"
-  echo "compile_ms: $COMPILE_MS"
-  exit 1
-fi
-
-COMPILE_END=$(python3 -c 'import time; print(int(time.time()*1000))')
-COMPILE_MS=$(( COMPILE_END - COMPILE_START ))
-echo "Compile: ${COMPILE_MS}ms"
-
-# --- Benchmark ---
+# --- Build phase (one-time) ---
 echo ""
-echo "=== Benchmarking ($NUM_RUNS runs) ==="
+echo "=== Build Phase ==="
+BUILD_START=$(python3 -c 'import time; print(int(time.time()*1000))')
+
+# Step 1: Build Java v1 (Gradle distTar)
+echo "  [1/4] Building Java v1 (Gradle distTar)..."
+if ! (cd generators/java && ./gradlew :sdk:distTar > /tmp/autoresearch-java-build-v1.log 2>&1); then
+  BUILD_END=$(python3 -c 'import time; print(int(time.time()*1000))')
+  echo "BUILD_FAILED: Java v1 Gradle build ($((BUILD_END - BUILD_START))ms)"
+  tail -30 /tmp/autoresearch-java-build-v1.log
+  exit 1
+fi
+
+# Step 2: Build Java v2 CLI (TypeScript → dist/cli.cjs)
+echo "  [2/4] Building Java v2 (TypeScript CLI)..."
+if ! pnpm turbo run dist:cli --filter @fern-api/java-sdk > /tmp/autoresearch-java-build-v2.log 2>&1; then
+  BUILD_END=$(python3 -c 'import time; print(int(time.time()*1000))')
+  echo "BUILD_FAILED: Java v2 TypeScript build ($((BUILD_END - BUILD_START))ms)"
+  tail -30 /tmp/autoresearch-java-build-v2.log
+  exit 1
+fi
+
+# Step 3: Build Docker image (packages both v1 and v2 into a single image)
+echo "  [3/4] Building Docker image..."
+if ! docker build -f generators/java/sdk/Dockerfile -t "$DOCKER_IMAGE" . > /tmp/autoresearch-java-build-docker.log 2>&1; then
+  BUILD_END=$(python3 -c 'import time; print(int(time.time()*1000))')
+  echo "BUILD_FAILED: Docker image ($((BUILD_END - BUILD_START))ms)"
+  tail -30 /tmp/autoresearch-java-build-docker.log
+  exit 1
+fi
+
+# Step 4: Build seed CLI (the orchestrator that invokes Docker)
+echo "  [4/4] Building seed CLI..."
+if ! pnpm turbo run dist:cli --filter @fern-api/seed-cli > /tmp/autoresearch-java-build-seed.log 2>&1; then
+  BUILD_END=$(python3 -c 'import time; print(int(time.time()*1000))')
+  echo "BUILD_FAILED: seed CLI ($((BUILD_END - BUILD_START))ms)"
+  tail -30 /tmp/autoresearch-java-build-seed.log
+  exit 1
+fi
+
+BUILD_END=$(python3 -c 'import time; print(int(time.time()*1000))')
+BUILD_MS=$(( BUILD_END - BUILD_START ))
+echo "Build complete: ${BUILD_MS}ms"
+
+# --- Benchmark (Docker mode) ---
+echo ""
+echo "=== Benchmarking ($NUM_RUNS runs, Docker mode) ==="
+echo "Command: seed run --generator $GENERATOR --path $SPEC_PATH --skip-scripts --skip-build"
+echo ""
 
 for i in $(seq 1 "$NUM_RUNS"); do
   rm -rf "$OUTPUT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
   E2E_START=$(python3 -c 'import time; print(int(time.time()*1000))')
-  if ! node --enable-source-maps packages/seed/dist/cli.cjs run --generator "$GENERATOR" --path "$SPEC_PATH" --skip-scripts --skip-build --local --output-path "$OUTPUT_DIR" > /tmp/autoresearch-java-run.log 2>&1; then
+
+  # Run generation via seed CLI in Docker mode (NO --local flag).
+  # This is the same code path as CI: seed CLI → ContainerExecutionEnvironment → docker run
+  # --skip-build:   Docker image already built above, skip rebuild
+  # --skip-scripts: Match CI generator-only benchmark mode
+  if ! node --enable-source-maps packages/seed/dist/cli.cjs run \
+    --generator "$GENERATOR" \
+    --path "$SPEC_PATH" \
+    --skip-scripts \
+    --skip-build \
+    --output-path "$OUTPUT_DIR" \
+    > /tmp/autoresearch-java-run.log 2>&1; then
     E2E_END=$(python3 -c 'import time; print(int(time.time()*1000))')
     E2E_MS=$(( E2E_END - E2E_START ))
     echo "Run $i: FAILED (${E2E_MS}ms)"
     tail -30 /tmp/autoresearch-java-run.log
     echo "---"
     echo "status: run_failed"
-    echo "compile_ms: $COMPILE_MS"
+    echo "build_ms: $BUILD_MS"
     exit 2
   fi
+
   E2E_END=$(python3 -c 'import time; print(int(time.time()*1000))')
   E2E_MS=$(( E2E_END - E2E_START ))
   E2E_TIMES+=("$E2E_MS")
@@ -142,10 +166,10 @@ with open('/tmp/autoresearch-java-run.log') as f:
   # Check for generation failure in output
   if grep -q "Generation failed" /tmp/autoresearch-java-run.log; then
     echo "Run $i: GENERATION_FAILED (e2e=${E2E_MS}ms)"
+    tail -20 /tmp/autoresearch-java-run.log
     echo "---"
     echo "status: generation_failed"
-    echo "compile_ms: $COMPILE_MS"
-    tail -20 /tmp/autoresearch-java-run.log
+    echo "build_ms: $BUILD_MS"
     exit 3
   fi
 
@@ -188,9 +212,10 @@ fi
 echo ""
 echo "=== Results ==="
 echo "---"
+echo "mode:           docker"
 echo "median_gen_ms:  $MEDIAN_GEN"
 echo "median_e2e_ms:  $MEDIAN_E2E"
-echo "compile_ms:     $COMPILE_MS"
+echo "build_ms:       $BUILD_MS"
 echo "num_runs:       $NUM_RUNS"
 echo "validation:     $VALIDATION"
 echo "all_gen_ms:     ${GEN_TIMES[*]}"

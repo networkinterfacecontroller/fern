@@ -19,152 +19,125 @@ To set up a new experiment, work with the user to:
      - `generators/java/generator-utils/src/main/java/com/fern/java/JavaV2Adapter.java` — v1→v2 bridge (spawns Node.js subprocess).
    - **Java v2 (secondary target)**:
      - `generators/java-v2/sdk/src/SdkGeneratorCli.ts` — v2 entry point (README, reference, snippets, wire tests).
+   - **CLI orchestration (tertiary target)**:
+     - `packages/cli/generation/local-generation/local-workspace-runner/src/runGenerator.ts` — writes IR, config, invokes Docker container.
+     - `packages/cli/generation/local-generation/local-workspace-runner/src/GenerationRunner.ts` — generates IR, calls writeFilesToDiskAndRunGenerator.
+     - `packages/cli/generation/ir-generator/src/generateIntermediateRepresentation.ts` — IR generation from workspace (includes example injection).
 4. **Verify build works**: `cd generators/java && ./gradlew :sdk:distTar`
 5. **Verify benchmark works**: `./autoresearch-java/benchmark.sh 1 --quick`
 6. **Confirm and go**: Confirm setup looks good with the user.
 
 Once you get confirmation, kick off the experimentation.
 
+## Benchmark Harness
+
+The benchmark runs the **same Docker-based flow as CI** (`pnpm seed:local run`). This ensures experiments that improve local benchmarks also improve CI benchmarks.
+
+**The benchmark command**: `./autoresearch-java/benchmark.sh`
+
+**Flow**:
+1. **Build phase (one-time)**: Gradle distTar → TypeScript v2 CLI → Docker image → seed CLI
+2. **Benchmark phase (N runs)**: `seed run --generator java-sdk --path benchmarks/fern/apis/square --skip-scripts --skip-build`
+   - Docker mode (no `--local` flag) → `ContainerExecutionEnvironment` → `docker run`
+   - Each run creates a fresh Docker container, matching CI behavior
+   - `--skip-build` reuses pre-built Docker image
+   - `--skip-scripts` matches CI generator-only benchmark mode
+3. **Validation**: compare generated output SHA-256 manifest against baseline
+
+**What is timed**:
+- `e2e_ms`: Full wall-clock time including seed CLI overhead, IR generation, Docker container lifecycle, and generation
+- `gen_ms`: Seed-reported generation time (Docker container execution only)
+
+**Key difference from previous native harness**: The previous harness used `--local` which ran generators as native Node.js/Java processes. This Docker harness matches CI exactly, ensuring experiments translate to real production improvements.
+
 ## Experimentation
 
 Each experiment optimizes the Java SDK generator and benchmarks against Square's OpenAPI spec.
 
-**The benchmark command**: `./autoresearch-java/benchmark.sh`
-- Compiles Java v1 via Gradle (incremental), Java v2 via pnpm/turbo, and seed CLI
-- Runs `pnpm seed:local run --generator java-sdk --path benchmarks/fern/apis/square --skip-scripts --local --skip-build` multiple times
-- Reports median duration in milliseconds
-- Validates correctness against baseline SHA-256 manifest
+**What you CAN modify:**
+- `generators/java/` — Java v1 generator code, IR deserialization, file I/O, JavaPoet usage
+- `generators/java-v2/` — TypeScript v2 generator code (README, reference, snippets, wire tests)
+- `packages/cli/generation/` — CLI orchestration (IR generation, serialization, migration)
+- `packages/seed/` — seed runner optimizations
+- `autoresearch-java/benchmark.sh` — measurement accuracy improvements
 
-**What you CAN do:**
-- Modify any file under `generators/java/` — Java v1 generator code, IR deserialization, file I/O, JavaPoet usage, everything.
-- Modify any file under `generators/java-v2/` — TypeScript v2 generator code (README, reference, snippets, wire tests).
-- Modify `packages/seed/` — seed runner optimizations (local execution, IR generation, file copying).
-- Modify the benchmark harness (`autoresearch-java/benchmark.sh`) — to improve measurement accuracy.
-- Architecture changes, algorithmic optimizations, I/O improvements, caching, parallelization — all fair game.
+**What you CANNOT modify:**
+- `packages/ir-sdk/`, `benchmarks/`, `.github/`
+- Install new Java dependencies or add Maven/Gradle dependencies
 
-**What you CANNOT do:**
-- Modify `packages/cli/`, `packages/ir-sdk/`, `benchmarks/`, `.github/`.
-- Install new Java dependencies or add Maven/Gradle dependencies.
-- Break the generated output — the SDK must still compile with `./gradlew compileJava`.
+**The goal is simple: get the lowest median_e2e_ms.** The primary metric is the full `seed run` wall-clock time (Docker mode). The seed-reported "Generation Time" is tracked as a secondary metric for deeper insight.
 
-**The goal is simple: get the lowest median_e2e_ms.** The primary metric is the full `pnpm seed:local run` wall-clock time. The seed-reported "Generation Time" is tracked as a secondary metric for deeper insight. Everything is fair game within the generator code.
+**Current baseline**: TBD (to be established on first Docker-mode run)
 
-**Current baseline**: TBD (to be established on first run)
+**Correctness is a hard constraint.** If the generated output changes, it must still compile with `./gradlew compileJava`. Identical output to baseline is always safe.
 
-**Correctness is a hard constraint.** If the generated output changes, it must still compile with `./gradlew compileJava`. If the file structure changes (files added/removed), investigate carefully. Identical output to baseline is always safe.
-
-**Simplicity criterion**: All else being equal, simpler is better. A small improvement that adds ugly complexity is not worth it. Removing code and getting equal or better results is a great outcome.
+**Simplicity criterion**: All else being equal, simpler is better.
 
 ## Architecture Understanding
 
-The Java SDK generator pipeline has three phases:
+### End-to-end Docker flow (what the benchmark measures)
 
-### Phase 1: IR Deserialization (AbstractGeneratorCli.java)
 ```
-AbstractGeneratorCli.run(args)
-  -> getGeneratorConfig(pluginPath)        # JSON config deserialization
-  -> getIr(generatorConfig)                # IR file loading:
-     -> ObjectMappers.JSON_MAPPER.readTree(irFile)      # Parse 30MB+ JSON to tree
-     -> IntegerOverflowProcessor.processNodeInPlace()   # In-place tree mutation
-     -> Create custom Name deserializers (casingsConfig) # Mix-in annotations
-     -> irMapper.treeToValue(rootNode, IR.class)        # Full IR object creation
-```
-
-### Phase 2: Code Generation (Cli.java)
-```
-Cli.generateClient(context, ir)
-  -> ObjectMappersGenerator              # singleton ObjectMapper class
-  -> TypesGenerator                      # types + interfaces (iterates all IR types)
-  -> EnvironmentGenerator                # environment enum
-  -> ErrorGenerators                     # API error + base error classes
-  -> ClientOptionsGenerator              # HTTP client configuration
-  -> Auth generators                     # auth providers, OAuth token suppliers
-  -> SyncRootClientGenerator             # sync root client
-  -> AsyncRootClientGenerator            # async root client
-  -> SubpackageClientGenerators          # per-subpackage clients (iterates services)
-  -> RequestTypeGenerators               # request wrapper types
-  -> WebSocket generators                # if present
-  -> TestGenerators                      # unit test classes
-  -> GradleGenerator                     # build.gradle, settings.gradle
-  -> Supplementary files                 # .gitignore, gradle wrapper
+seed CLI (Node.js)
+  → Load workspace from benchmarks/fern/apis/square/
+  → Parse OpenAPI spec → generate Fern IR
+  → Inject autogenerated examples into IR
+  → Populate ir.dynamic for v2 snippet generation
+  → Migrate IR to generator's target version (v66)
+  → Serialize IR to JSON file (~57MB for Square)
+  → Write generator config JSON
+  → docker run fernapi/fern-java-sdk:local /fern/config.json
+    ├── Java v1: parse IR → generate SDK code → write files
+    ├── Java v1 calls v2: node /bin/java-v2 <config>
+    │   └── v2: parse IR → generate README, reference, snippets, wire tests
+    └── Exit container
+  → Copy output from Docker volume mount
+  → Done
 ```
 
-### Phase 3: File Writing (GeneratedFile.write())
-```
-For each GeneratedFile:
-  -> AbstractGeneratedJavaFile:
-     -> JavaPoet javaFile.toString()    # AST → Java source text
-     -> JavaFileWriter.write(path)      # Files.createDirectories() + Files.writeString()
-  -> RawGeneratedFile:
-     -> Files.writeString(path)         # Direct write
-```
+### Phase 1: CLI Orchestration (outside Docker)
+- IR generation from OpenAPI workspace (~2s for Square)
+  - `injectAutogeneratedExamples()` — ~1.1s, mutates IR in-place
+  - `convertIrToDynamicSnippetsIr()` — populates `ir.dynamic` for v2
+- IR migration to target version — applies `jsonOrThrow` which strips unrecognized keys
+- IR serialization to JSON — `streamObjectToFile` or `JSON.stringify`
 
-### Phase 4: v2 Invocation (JavaV2Adapter)
-```
-JavaV2Adapter.run()
-  -> Runtime.exec(["node", "/path/to/cli.cjs", configPath])
-  -> Stream stdout/stderr
-  -> waitFor() exit code
-  -> v2 generates: README.md, reference.md, snippets.json, wire tests
-```
+### Phase 2: Inside Docker Container
+- **Java v1**: IR deserialization (Jackson), code generation (JavaPoet), file writing
+- **Java v2**: IR parsing (Zod), README/reference/snippets/wire-tests generation
+- v1 spawns v2 as subprocess via `JavaV2Adapter`
+
+### Key Insight: `ir.dynamic` vs `endpoint.autogeneratedExamples`
+- v1 reads examples from `endpoint.autogeneratedExamples` (services)
+- v2 reads examples from `ir.dynamic.endpoints[id].examples` (separate field)
+- `ir.dynamic` is populated by `convertIrToDynamicSnippetsIr()` DURING IR generation
+- Stripping `endpoint.autogeneratedExamples` from the migrated IR is safe — v2 uses `ir.dynamic` independently
 
 ## Optimization Categories (Ranked by Expected Impact)
 
-### A. IR Deserialization (~20-30% of time)
-**Current**: Two-pass deserialization — first `readTree()` for preprocessing (integer overflow, casings config extraction), then `treeToValue()` for full object creation. The IR JSON is 30MB+ for Square's API.
-**Ideas**:
-- Streaming Jackson deserialization instead of tree model (avoid building full JsonNode tree in memory)
-- Single-pass deserialization with custom deserializers that handle integer overflow inline
-- Pre-compute or cache the casings config extraction
-- Use `JsonParser` directly with streaming tokens for large arrays (types, services, errors)
-- Parallelize IR sections — types, services, errors can be deserialized independently
+### A. CLI-side: IR Handling (outside Docker, ~2-4s)
+Reducing the IR that enters Docker speeds up both container I/O and generator parsing.
+- Strip unnecessary fields from migrated IR before writing (examples for v1 are unused for code generation)
+- Faster IR serialization (JSON.stringify vs streaming)
+- Reduce IR migration overhead
 
-### B. File I/O — write phase (~15-25% of time)
-**Current**: Each file writes sequentially: `Files.createDirectories(parent)` + `Files.writeString(path)`. No batching, no parallelism.
-**Ideas**:
-- Parallel file writes with virtual threads (Java 21) or thread pool
-- Pre-create directory tree in one pass, then write files without mkdir per-file
-- Buffer all file contents in memory, then write in a single batch
-- Use `FileChannel` with pre-allocated buffers for large files
-- Skip redundant `createDirectories()` calls when parent already created
+### B. Inside Docker: IR Deserialization (~20-30% of container time)
+- Jackson: two-pass (readTree + treeToValue) → single-pass streaming
+- Skip Zod parse in v2 — read raw JSON directly (camelCase IR from jsonOrThrow)
 
-### C. JavaPoet toString() — AST to source text (~10-20% of time)
-**Current**: Every `GeneratedJavaFile.toString()` calls JavaPoet's code printer, which does formatting, line wrapping, import collection. Called once per generated file.
-**Ideas**:
-- For template-like files (ObjectMappers, Environment enum), use raw string templates instead of JavaPoet AST
-- Cache common type name strings (e.g., `String`, `Optional<T>`, `List<T>`)
-- Reduce AST node creation for repetitive patterns (builder methods, getters, equals/hashCode)
-- Pre-compute import lists during generation, skip JavaPoet's import collection pass
+### C. Inside Docker: File I/O (~15-25% of container time)
+- Parallel file writes
+- Pre-create directory tree
+- Buffer all files, batch write
 
-### D. Code Generation Loops (~10-15% of time)
-**Current**: Each generator type (TypesGenerator, ClientGenerator, ErrorGenerator) iterates the IR independently and sequentially.
-**Ideas**:
-- Parallelize independent generators (types and errors are independent)
-- Batch-process types that share the same structure (e.g., all object types together)
-- Lazy initialization — only create generators when needed
-- Pre-compute type→package mapping once, share across all generators
-- Reduce allocations in inner loops (ClassNameFactory, TypeNameMapper lookups)
+### D. Inside Docker: Code Generation (~10-20% of container time)
+- Parallelize independent generators
+- Template-based generation for simple files
+- Reduce JavaPoet AST overhead
 
-### E. v1→v2 Handoff (~5-10% of time)
-**Current**: v1 completes fully, then spawns v2 as subprocess. v2 re-reads the IR JSON independently.
-**Ideas**:
-- Start v2 earlier — overlap v2 with v1's file writing phase
-- Pass pre-computed data from v1 to v2 to avoid duplicate IR parsing
-- If v2 work is small for this API, consider if it can be skipped or optimized
-
-### F. Seed Runner Overhead (~5-10% of time)
-**Current**: `pnpm seed:local run` has overhead from workspace loading, IR generation from OpenAPI, and result formatting.
-**Ideas**:
-- Cache the generated IR file between runs (OpenAPI → IR conversion is deterministic)
-- Eliminate duplicate workspace loading (if applicable, as done in TS exp-077)
-- Skip unnecessary result formatting
-
-### G. Gradle Build (compile step, not measured in gen_ms)
-**Current**: `./gradlew :sdk:distTar` is the compile step. Gradle has incremental compilation, but may rebuild more than necessary.
-**Ideas**:
-- Ensure Gradle daemon is running and warm
-- Check if incremental compilation is configured correctly
-- Consider compile-avoidance (API vs implementation dependencies)
+### E. v1→v2 Handoff (~5-10% of container time)
+- Start v2 earlier (overlap with v1 file writing)
+- Share pre-computed data between v1 and v2
 
 ## The Experiment Loop
 
@@ -172,7 +145,7 @@ LOOP FOREVER:
 
 1. Look at the git state: the current branch/commit
 2. Decide on an optimization idea based on the categories above and past results
-3. Implement the change in `generators/java/` or `generators/java-v2/` or `packages/seed/`
+3. Implement the change
 4. `git commit -m "exp-NNN: <description>"`
 5. Run the benchmark: `./autoresearch-java/benchmark.sh > /tmp/autoresearch-java-result.log 2>&1`
 6. Read the results: `grep "^median_\|^status:\|^validation:" /tmp/autoresearch-java-result.log`
@@ -181,7 +154,7 @@ LOOP FOREVER:
 9. If median_e2e_ms improved (lower), KEEP: advance the branch
 10. If median_e2e_ms is equal or worse, DISCARD: `git reset --hard HEAD~1`
 
-**Timeout**: Each benchmark run should complete within 10 minutes (Java build is heavier than TS). If it hangs, kill it and treat as a failure.
+**Timeout**: Each benchmark run should complete within 10 minutes. If it hangs, kill it and treat as a failure.
 
 **Crashes**: If a run crashes (compile error, runtime error), use judgment: fix typos/imports and re-run, or skip the idea entirely.
 
