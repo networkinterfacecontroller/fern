@@ -135,12 +135,14 @@ export async function writeFilesToDiskAndRunGenerator({
 }> {
     const t0 = Date.now();
 
-    // For Java generators with deferred example generation: strip examples and dynamic
-    // from the v1 IR to reduce migration/serialization cost. Java v2 reads the full IR
-    // from FULL_IR_PATH instead. Non-Java generators get the unmodified IR.
+    // For Java generators with deferred example generation: strip examples from the IR
+    // to reduce migration/serialization cost. Keep the dynamic field because the Java v2
+    // generator (running inside the container) reads from this IR and needs it for snippets.
+    // Java v1 reads the full IR from FULL_IR_PATH instead.
+    // Non-Java generators get the unmodified IR.
     const migrationIr =
         deferredExampleGeneration != null
-            ? (stripFieldFromIr(stripExamplesFromIr(ir), "dynamic") as IntermediateRepresentation)
+            ? (stripExamplesFromIr(ir) as IntermediateRepresentation)
             : ir;
     context.logger.info(`[perf] prepareIR: ${Date.now() - t0}ms`);
 

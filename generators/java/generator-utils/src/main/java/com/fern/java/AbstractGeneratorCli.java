@@ -373,7 +373,7 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
         }
     }
 
-    private final List<GeneratedFile> generatedFiles = new ArrayList<>();
+    private final List<GeneratedFile> generatedFiles = java.util.Collections.synchronizedList(new ArrayList<>());
 
     private Path outputDirectory = null;
 
