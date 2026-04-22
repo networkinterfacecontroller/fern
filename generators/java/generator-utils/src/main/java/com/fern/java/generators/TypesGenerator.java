@@ -78,20 +78,19 @@ public final class TypesGenerator {
     public static Map<TypeId, GeneratedJavaInterface> getGeneratedInterfaces(
             AbstractGeneratorContext<?, ?> generatorContext) {
         Set<TypeId> interfaceCandidates = generatorContext.getInterfaceIds();
-        return interfaceCandidates.parallelStream()
-                .collect(Collectors.toConcurrentMap(Function.identity(), typeId -> {
-                    TypeDeclaration typeDeclaration =
-                            generatorContext.getTypeDeclarations().get(typeId);
-                    ObjectTypeDeclaration objectTypeDeclaration = typeDeclaration
-                            .getShape()
-                            .getObject()
-                            .orElseThrow(() -> new IllegalStateException("Non-objects cannot be extended. Fix type "
-                                    + typeDeclaration.getName().getName() + " located in file"
-                                    + typeDeclaration.getName().getFernFilepath()));
-                    InterfaceGenerator interfaceGenerator =
-                            new InterfaceGenerator(generatorContext, typeDeclaration.getName(), objectTypeDeclaration);
-                    return interfaceGenerator.generateFile();
-                }));
+        return interfaceCandidates.parallelStream().collect(Collectors.toConcurrentMap(Function.identity(), typeId -> {
+            TypeDeclaration typeDeclaration =
+                    generatorContext.getTypeDeclarations().get(typeId);
+            ObjectTypeDeclaration objectTypeDeclaration = typeDeclaration
+                    .getShape()
+                    .getObject()
+                    .orElseThrow(() -> new IllegalStateException("Non-objects cannot be extended. Fix type "
+                            + typeDeclaration.getName().getName() + " located in file"
+                            + typeDeclaration.getName().getFernFilepath()));
+            InterfaceGenerator interfaceGenerator =
+                    new InterfaceGenerator(generatorContext, typeDeclaration.getName(), objectTypeDeclaration);
+            return interfaceGenerator.generateFile();
+        }));
     }
 
     public static final class Result {

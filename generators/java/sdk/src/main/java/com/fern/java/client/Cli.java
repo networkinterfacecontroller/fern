@@ -94,7 +94,6 @@ import com.fern.java.output.gradle.GradleDependencyType;
 import com.fern.java.output.gradle.GradlePlugin;
 import com.fern.java.output.gradle.ParsedGradleDependency;
 import com.fern.java.utils.NameUtils;
-import com.palantir.common.streams.KeyedStream;
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.FieldSpec;
 import java.util.ArrayList;
@@ -549,15 +548,13 @@ public final class Cli extends AbstractGeneratorCli<JavaSdkCustomConfig, JavaSdk
 
         // errors (parallelized — each error class is independent)
         Map<ErrorId, GeneratedJavaFile> generatedErrors = context.getIr().getErrors().entrySet().parallelStream()
-                .collect(java.util.stream.Collectors.toConcurrentMap(
-                        Map.Entry::getKey,
-                        entry -> {
-                            ErrorGenerator errorGenerator =
-                                    new ErrorGenerator(context, generatedApiErrorFile, entry.getValue());
-                            GeneratedJavaFile exception = errorGenerator.generateFile();
-                            this.addGeneratedFile(exception);
-                            return exception;
-                        }));
+                .collect(java.util.stream.Collectors.toConcurrentMap(Map.Entry::getKey, entry -> {
+                    ErrorGenerator errorGenerator =
+                            new ErrorGenerator(context, generatedApiErrorFile, entry.getValue());
+                    GeneratedJavaFile exception = errorGenerator.generateFile();
+                    this.addGeneratedFile(exception);
+                    return exception;
+                }));
 
         Optional<OAuthScheme> maybeOAuthScheme = context.getResolvedAuthSchemes().stream()
                 .map(AuthScheme::getOauth)
