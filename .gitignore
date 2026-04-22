@@ -126,3 +126,9 @@ seed/**/Library/Caches/
 
 # Devbox gradle properties
 /gradle.properties
+
+# autoresearch experiment files
+autoresearch-java/
+
+# claude worktree artifacts
+.claude/worktrees/
