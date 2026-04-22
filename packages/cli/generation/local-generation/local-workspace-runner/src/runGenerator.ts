@@ -256,14 +256,21 @@ export async function writeFilesToDiskAndRunGenerator({
             containerPath: `${CONTAINER_SOURCES_DIRECTORY}/${source.id}`
         }));
 
-    // Start generator subprocess first, then write full IR in parallel.
-    // v2 won't need FULL_IR_PATH until after v1 finishes (~2s), giving ample time
-    // for the 278ms JSON.stringify + writeFile to complete.
     const t4 = Date.now();
-    const executePromise = environment.execute({
+
+    // Only write the full IR (57MB) for native execution where FULL_IR_PATH is used.
+    // In Docker mode, the container only mounts the stripped IR at /fern/ir.json — the
+    // full IR file is never read, so skip the expensive JSON.stringify + disk write.
+    if (!environment.usesContainerPaths) {
+        const t3 = Date.now();
+        await writeFile(absolutePathToFullIr, JSON.stringify(ir));
+        context.logger.debug(`[perf] writeFullIR: ${Date.now() - t3}ms`);
+    }
+
+    await environment.execute({
         generatorName: generatorInvocation.name,
         irPath: absolutePathToIr,
-        fullIrPath: absolutePathToFullIr,
+        fullIrPath: environment.usesContainerPaths ? undefined : absolutePathToFullIr,
         configPath: absolutePathToWriteConfigJson,
         outputPath: absolutePathToTmpOutputDirectory,
         snippetPath: absolutePathToTmpSnippetJSON,
@@ -274,13 +281,6 @@ export async function writeFilesToDiskAndRunGenerator({
         inspect,
         runner
     });
-
-    // Write full IR (with examples) for v2 while subprocess starts up
-    const t3 = Date.now();
-    await writeFile(absolutePathToFullIr, JSON.stringify(ir));
-    context.logger.debug(`[perf] writeFullIR: ${Date.now() - t3}ms`);
-
-    await executePromise;
     context.logger.debug(`[perf] execute: ${Date.now() - t4}ms`);
     context.logger.debug(`[perf] total orchestration: ${Date.now() - t0}ms`);
 
