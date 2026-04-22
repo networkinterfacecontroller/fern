@@ -124,10 +124,15 @@ export async function writeFilesToDiskAndRunGenerator({
     autoVersioningNewVersion?: string;
     autoVersioningPreviousVersion?: string;
 }> {
-    // Strip examples from the raw IR BEFORE migration so jsonOrThrow runs on ~5MB
-    // instead of ~57MB. Examples comprise ~97% of IR size but v1 doesn't use them.
-    const strippedRawIr = stripExamplesFromIr(ir) as IntermediateRepresentation;
+    const t0 = Date.now();
 
+    // Strip examples from IR before migration — v1 doesn't use them and they account
+    // for ~97% of IR size (52MB of 57MB for Square API). Stripping before migration
+    // means jsonOrThrow processes 5MB instead of 57MB, saving ~1.1s.
+    const strippedIr = stripExamplesFromIr(ir);
+    context.logger.debug(`[perf] stripExamples: ${Date.now() - t0}ms`);
+
+    const t1 = Date.now();
     const { migrated } = await getIntermediateRepresentation({
         workspace,
         audiences,
@@ -138,33 +143,23 @@ export async function writeFilesToDiskAndRunGenerator({
         version: version ?? outputVersionOverride,
         sourceConfig: getSourceConfig(workspace, executionEnvironment?.usesContainerPaths ?? true),
         includeOptionalRequestPropertyExamples,
-        ir: strippedRawIr
+        ir: strippedIr as IntermediateRepresentation
     });
+    context.logger.debug(`[perf] getIntermediateRepresentation: ${Date.now() - t1}ms`);
 
-    // Copy sourceConfig and generationMetadata from the mutated stripped IR to the full IR
-    // (getIntermediateRepresentation only mutated strippedRawIr, not the original ir)
-    ir.sourceConfig = strippedRawIr.sourceConfig;
-    ir.generationMetadata = strippedRawIr.generationMetadata;
-
-    // Write stripped migrated IR for v1 (already stripped before migration)
+    // Write migrated IR for v1 (no examples — v1 doesn't use them)
+    const t2 = Date.now();
     const absolutePathToIr = await writeIrToFile({
         workspaceTempDir,
         filename: IR_FILENAME,
         context,
         ir: migrated
     });
-    context.logger.debug("Wrote stripped IR to: " + absolutePathToIr);
+    context.logger.debug(`[perf] writeV1IR: ${Date.now() - t2}ms`);
 
-    // Write full raw IR (camelCase, with examples) for v2 — avoids expensive jsonOrThrow
-    // on the 57MB full IR. v2 reads this directly without Zod parsing.
+    // Reserve path for full IR (v2 will poll for this file)
     const fullIrFilename = "ir-full.json";
-    const absolutePathToFullIr = await writeIrToFile({
-        workspaceTempDir,
-        filename: fullIrFilename,
-        context,
-        ir
-    });
-    context.logger.debug("Wrote full IR to: " + absolutePathToFullIr);
+    const absolutePathToFullIr = AbsoluteFilePath.of(join(workspaceTempDir.path, fullIrFilename));
 
     const configJsonFile = join(workspaceTempDir.path, GENERATOR_CONFIG_FILENAME);
     const absolutePathToWriteConfigJson = AbsoluteFilePath.of(configJsonFile);
@@ -261,7 +256,11 @@ export async function writeFilesToDiskAndRunGenerator({
             containerPath: `${CONTAINER_SOURCES_DIRECTORY}/${source.id}`
         }));
 
-    await environment.execute({
+    // Start generator subprocess first, then write full IR in parallel.
+    // v2 won't need FULL_IR_PATH until after v1 finishes (~2s), giving ample time
+    // for the 278ms JSON.stringify + writeFile to complete.
+    const t4 = Date.now();
+    const executePromise = environment.execute({
         generatorName: generatorInvocation.name,
         irPath: absolutePathToIr,
         fullIrPath: absolutePathToFullIr,
@@ -275,6 +274,15 @@ export async function writeFilesToDiskAndRunGenerator({
         inspect,
         runner
     });
+
+    // Write full IR (with examples) for v2 while subprocess starts up
+    const t3 = Date.now();
+    await writeFile(absolutePathToFullIr, JSON.stringify(ir));
+    context.logger.debug(`[perf] writeFullIR: ${Date.now() - t3}ms`);
+
+    await executePromise;
+    context.logger.debug(`[perf] execute: ${Date.now() - t4}ms`);
+    context.logger.debug(`[perf] total orchestration: ${Date.now() - t0}ms`);
 
     const taskHandler = new LocalTaskHandler({
         context,
@@ -392,3 +400,4 @@ function stripExamplesFromIr(ir: unknown): unknown {
     }
     return { ...irObj, services: strippedServices };
 }
+
