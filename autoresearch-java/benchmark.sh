@@ -105,7 +105,7 @@ for i in $(seq 1 "$NUM_RUNS"); do
   mkdir -p "$OUTPUT_DIR"
 
   E2E_START=$(python3 -c 'import time; print(int(time.time()*1000))')
-  if ! pnpm seed:local run --generator "$GENERATOR" --path "$SPEC_PATH" --skip-scripts --local --output-path "$OUTPUT_DIR" > /tmp/autoresearch-java-run.log 2>&1; then
+  if ! pnpm seed:local run --generator "$GENERATOR" --path "$SPEC_PATH" --skip-scripts --skip-build --local --output-path "$OUTPUT_DIR" > /tmp/autoresearch-java-run.log 2>&1; then
     E2E_END=$(python3 -c 'import time; print(int(time.time()*1000))')
     E2E_MS=$(( E2E_END - E2E_START ))
     echo "Run $i: FAILED (${E2E_MS}ms)"

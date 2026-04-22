@@ -19,6 +19,7 @@ export async function runWithCustomFixture({
     workspace,
     logLevel,
     skipScripts,
+    skipBuild,
     outputPath,
     inspect,
     local,
@@ -29,6 +30,7 @@ export async function runWithCustomFixture({
     workspace: GeneratorWorkspace;
     logLevel: LogLevel;
     skipScripts: boolean;
+    skipBuild?: boolean;
     outputPath?: AbsoluteFilePath;
     inspect: boolean;
     local: boolean;
@@ -146,7 +148,9 @@ export async function runWithCustomFixture({
             JSON.stringify(runFixtureConfig, undefined, 2)
         );
 
-        await testRunner.build();
+        if (!skipBuild) {
+            await testRunner.build();
+        }
 
         const result = await testRunner.run({
             fixture: "custom",
