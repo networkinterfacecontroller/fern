@@ -141,9 +141,7 @@ export async function writeFilesToDiskAndRunGenerator({
     // Java v1 reads the full IR from FULL_IR_PATH instead.
     // Non-Java generators get the unmodified IR.
     const migrationIr =
-        deferredExampleGeneration != null
-            ? (stripExamplesFromIr(ir) as IntermediateRepresentation)
-            : ir;
+        deferredExampleGeneration != null ? (stripExamplesFromIr(ir) as IntermediateRepresentation) : ir;
     context.logger.info(`[perf] prepareIR: ${Date.now() - t0}ms`);
 
     const t1 = Date.now();
@@ -443,17 +441,4 @@ function stripExamplesFromIr(ir: unknown): unknown {
         };
     }
     return { ...irObj, services: strippedServices };
-}
-
-/**
- * Strips a top-level field from the IR object.
- * Used to remove ir.dynamic (4.78MB, 53% of IR) before v1 migration/parsing
- * since v1 never reads it.
- */
-function stripFieldFromIr(ir: unknown, field: string): unknown {
-    if (ir == null || typeof ir !== "object") {
-        return ir;
-    }
-    const { [field]: _, ...rest } = ir as Record<string, unknown>;
-    return rest;
 }
