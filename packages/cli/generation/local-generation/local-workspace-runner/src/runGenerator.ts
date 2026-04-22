@@ -135,15 +135,14 @@ export async function writeFilesToDiskAndRunGenerator({
 }> {
     const t0 = Date.now();
 
-    // Strip examples from IR before migration — v1 doesn't use them and they account
-    // for ~97% of IR size (52MB of 57MB for Square API). Stripping before migration
-    // means jsonOrThrow processes 5MB instead of 57MB, saving ~1.1s.
-    const strippedIr = stripExamplesFromIr(ir);
-    context.logger.info(`[perf] stripExamples: ${Date.now() - t0}ms`);
-
-    // Strip ir.dynamic (4.78MB, 53% of the 9MB stripped IR) — v1 never reads it.
-    // v2 needs dynamic for snippet generation and reads it from FULL_IR_PATH instead.
-    const v1Ir = stripFieldFromIr(strippedIr, "dynamic");
+    // For Java generators with deferred example generation: strip examples and dynamic
+    // from the v1 IR to reduce migration/serialization cost. Java v2 reads the full IR
+    // from FULL_IR_PATH instead. Non-Java generators get the unmodified IR.
+    const migrationIr =
+        deferredExampleGeneration != null
+            ? (stripFieldFromIr(stripExamplesFromIr(ir), "dynamic") as IntermediateRepresentation)
+            : ir;
+    context.logger.info(`[perf] prepareIR: ${Date.now() - t0}ms`);
 
     const t1 = Date.now();
     const { migrated } = await getIntermediateRepresentation({
@@ -156,11 +155,10 @@ export async function writeFilesToDiskAndRunGenerator({
         version: version ?? outputVersionOverride,
         sourceConfig: getSourceConfig(workspace, executionEnvironment?.usesContainerPaths ?? true),
         includeOptionalRequestPropertyExamples,
-        ir: v1Ir as IntermediateRepresentation
+        ir: migrationIr
     });
     context.logger.info(`[perf] getIntermediateRepresentation: ${Date.now() - t1}ms`);
 
-    // Write migrated IR for v1 (no examples — v1 doesn't use them)
     const t2 = Date.now();
     const absolutePathToIr = await writeIrToFile({
         workspaceTempDir,
@@ -306,12 +304,9 @@ export async function writeFilesToDiskAndRunGenerator({
             deferredWork()
         ]);
     } else {
-        // Default path: write full IR synchronously, then execute container
-        if (environment.usesContainerPaths) {
-            await writeFile(absolutePathToFullIr, JSON.stringify(strippedIr));
-        } else {
-            await writeFile(absolutePathToFullIr, JSON.stringify(ir));
-        }
+        // Default path: write full IR (unmodified) synchronously, then execute container.
+        // Non-Java generators need the complete IR with examples and dynamic.
+        await writeFile(absolutePathToFullIr, JSON.stringify(ir));
 
         await environment.execute({
             generatorName: generatorInvocation.name,

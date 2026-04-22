@@ -170,7 +170,10 @@ export class GenerationRunner {
             disabled: generatorInvocation.disableExamples ?? false,
             skipAutogenerationIfManualExamplesExist: skipAutogenerationIfManualExamplesExist ?? false
         };
-        const shouldDeferExamples = !exampleGeneration.disabled;
+        // Only defer examples for Java generators that support FULL_IR_PATH recovery.
+        // Non-Java generators must receive the full IR with examples and dynamic field.
+        const isJavaGenerator = generatorInvocation.language === "java";
+        const shouldDeferExamples = isJavaGenerator && !exampleGeneration.disabled;
 
         const irStart = Date.now();
         const rawIr = generateIntermediateRepresentation({
