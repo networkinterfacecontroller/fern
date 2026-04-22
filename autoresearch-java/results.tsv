@@ -12,3 +12,4 @@ b1d9ed5	14481	6900	66443	-78.2	keep	exp-010: JSON.stringify for IR serialization
 7efe7b3	14220	6700	66443	-78.6	keep	exp-011: skip FDR lookup when IR version override is set (minimal improvement)
 d4621be	14220	6700	66443	-78.6	discard	exp-012: skip IR migration when version is latest (jsonOrThrow strips unrecognized keys needed by generator, caused generation failure)
 28bff8a	13534	5600	66443	-79.6	keep	exp-013: strip examples from IR for v1 + skip spotless in v2 (v1 doesn't use examples, saves ~1.1s IR parse + skip 11s spotless race)
+ac7cc12	13085	4900	66443	-80.3	keep	exp-014: strip examples before migration + skip Zod parse in v2 (jsonOrThrow on 5MB vs 57MB, v2 reads raw camelCase JSON directly)
