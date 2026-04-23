@@ -753,8 +753,9 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
         long writeStart = System.currentTimeMillis();
         int numThreads = Math.min(generatedFiles.size(), Runtime.getRuntime().availableProcessors() * 2);
         ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        List<java.util.concurrent.Future<?>> futures = new ArrayList<>(generatedFiles.size());
         for (GeneratedFile file : generatedFiles) {
-            executor.submit(() -> file.write(directory, isLocal, existingPrefix, outputDirectoryMode));
+            futures.add(executor.submit(() -> file.write(directory, isLocal, existingPrefix, outputDirectoryMode)));
         }
         executor.shutdown();
         try {
@@ -762,6 +763,17 @@ public abstract class AbstractGeneratorCli<T extends ICustomConfig, K extends ID
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Interrupted while writing files", e);
+        }
+        // Check for write failures — propagate the first exception
+        for (java.util.concurrent.Future<?> future : futures) {
+            try {
+                future.get();
+            } catch (java.util.concurrent.ExecutionException e) {
+                throw new RuntimeException("File write failed", e.getCause());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while checking file writes", e);
+            }
         }
         log.info(
                 "[perf] writeFiles ({} files, {} threads): {}ms",
