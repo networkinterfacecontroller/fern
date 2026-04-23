@@ -21,10 +21,54 @@ export const SdkAddInputSchema = z.object({
 export type SdkAddInputSchema = z.infer<typeof SdkAddInputSchema>;
 
 /**
+ * Payload accepted by `fern org create --input`.
+ */
+export const OrgCreateInputSchema = z.object({
+    name: z.string()
+});
+export type OrgCreateInputSchema = z.infer<typeof OrgCreateInputSchema>;
+
+/**
+ * Payload accepted by `fern org member invite --input`.
+ */
+export const OrgMemberInviteInputSchema = z.object({
+    email: z.string(),
+    org: z.string()
+});
+export type OrgMemberInviteInputSchema = z.infer<typeof OrgMemberInviteInputSchema>;
+
+/**
+ * Payload accepted by `fern org member remove --input`.
+ */
+export const OrgMemberRemoveInputSchema = z.object({
+    userId: z.string(),
+    org: z.string()
+});
+export type OrgMemberRemoveInputSchema = z.infer<typeof OrgMemberRemoveInputSchema>;
+
+/**
+ * Payload accepted by `fern org token create --input`.
+ */
+export const OrgTokenCreateInputSchema = z.object({
+    org: z.string(),
+    description: z.string().optional()
+});
+export type OrgTokenCreateInputSchema = z.infer<typeof OrgTokenCreateInputSchema>;
+
+/**
+ * Payload accepted by `fern org token revoke --input`.
+ */
+export const OrgTokenRevokeInputSchema = z.object({
+    tokenId: z.string()
+});
+export type OrgTokenRevokeInputSchema = z.infer<typeof OrgTokenRevokeInputSchema>;
+
+/**
  * Name of a named JSON Schema exported by this package.
  *
  * Each name corresponds to a top-level or frequently referenced section of
- * `fern.yml`. Agents can introspect these via `fern schema <name>`.
+ * `fern.yml`, or to the payload of a mutating `--input` flag. Agents can
+ * introspect these via `fern schema <name>`.
  */
 export type JsonSchemaName =
     | "fern-yml"
@@ -35,7 +79,12 @@ export type JsonSchemaName =
     | "sdk-add-input"
     | "docs"
     | "ai"
-    | "cli";
+    | "cli"
+    | "org-create-input"
+    | "org-member-invite-input"
+    | "org-member-remove-input"
+    | "org-token-create-input"
+    | "org-token-revoke-input";
 
 type SchemaEntry = {
     name: JsonSchemaName;
@@ -89,6 +138,31 @@ const SCHEMA_ENTRIES: readonly SchemaEntry[] = [
         name: "cli",
         description: "The `cli:` block in fern.yml (CLI version pinning).",
         schema: CliSchema
+    },
+    {
+        name: "org-create-input",
+        description: "Payload accepted by `fern org create --input`.",
+        schema: OrgCreateInputSchema
+    },
+    {
+        name: "org-member-invite-input",
+        description: "Payload accepted by `fern org member invite --input`.",
+        schema: OrgMemberInviteInputSchema
+    },
+    {
+        name: "org-member-remove-input",
+        description: "Payload accepted by `fern org member remove --input`.",
+        schema: OrgMemberRemoveInputSchema
+    },
+    {
+        name: "org-token-create-input",
+        description: "Payload accepted by `fern org token create --input`.",
+        schema: OrgTokenCreateInputSchema
+    },
+    {
+        name: "org-token-revoke-input",
+        description: "Payload accepted by `fern org token revoke --input`.",
+        schema: OrgTokenRevokeInputSchema
     }
 ] as const;
 
