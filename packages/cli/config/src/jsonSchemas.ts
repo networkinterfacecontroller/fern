@@ -9,12 +9,33 @@ import { SdksSchema } from "./schemas/SdksSchema.js";
 import { SdkTargetSchema } from "./schemas/SdkTargetSchema.js";
 
 /**
+ * Payload accepted by `fern sdk add --input`. Names the target and supplies
+ * its configuration separately so the caller doesn't need to know that
+ * targets are stored as a keyed record in fern.yml.
+ */
+export const SdkAddInputSchema = z.object({
+    name: z.string(),
+    target: SdkTargetSchema
+});
+
+export type SdkAddInputSchema = z.infer<typeof SdkAddInputSchema>;
+
+/**
  * Name of a named JSON Schema exported by this package.
  *
  * Each name corresponds to a top-level or frequently referenced section of
  * `fern.yml`. Agents can introspect these via `fern schema <name>`.
  */
-export type JsonSchemaName = "fern-yml" | "api" | "apis" | "sdks" | "sdk-target" | "docs" | "ai" | "cli";
+export type JsonSchemaName =
+    | "fern-yml"
+    | "api"
+    | "apis"
+    | "sdks"
+    | "sdk-target"
+    | "sdk-add-input"
+    | "docs"
+    | "ai"
+    | "cli";
 
 type SchemaEntry = {
     name: JsonSchemaName;
@@ -48,6 +69,11 @@ const SCHEMA_ENTRIES: readonly SchemaEntry[] = [
         name: "sdk-target",
         description: "A single SDK target (a value inside `sdks.targets`).",
         schema: SdkTargetSchema
+    },
+    {
+        name: "sdk-add-input",
+        description: "Payload accepted by `fern sdk add --input`: a target name plus its SdkTargetSchema config.",
+        schema: SdkAddInputSchema
     },
     {
         name: "docs",
